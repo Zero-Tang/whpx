@@ -1,10 +1,10 @@
 // Windows Hypervisor Instruction Emulator APIs
 
-use core::ffi::c_void;
+use core::{ffi::c_void, mem::transmute};
 
 use bitfield_struct::bitfield;
 
-use crate::ffi::{HResult, winhvplatformdefs::{WHvMemoryAccessContext, WHvRegisterName, WHvRegisterValue, WHvTranslateGvaResultCode, WHvX64IoPortAccessContext, WHvX64VpExitContext}};
+use super::{GetProcAddress, HResult, LoadLibraryA, whv_binding, winhvplatformdefs::{WHvMemoryAccessContext, WHvRegisterName, WHvRegisterValue, WHvTranslateGvaResultCode, WHvX64IoPortAccessContext, WHvX64VpExitContext}};
 
 #[bitfield(u32)] pub struct WHvEmulatorStatus
 {
@@ -60,7 +60,91 @@ pub type WHvEmulatorTranslateGvaPageCallback=unsafe extern "system" fn (context:
 #[derive(Default, Debug, Clone, Copy)]
 #[repr(C)] pub struct WHvEmulatorHandle(*mut c_void);
 
-pub type WHvEmulatorCreateEmulator=unsafe extern "system" fn (callbacks:*const WHvEmulatorCallbacks,emulator:*mut WHvEmulatorHandle)->HResult;
-pub type WHvEmulatorDestroyEmulator=unsafe extern "system" fn (emulator:WHvEmulatorHandle)->HResult;
-pub type WHvEmulatorTryIoEmulation=unsafe extern "system" fn (emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,io_context:*const WHvX64IoPortAccessContext,emulator_status:*mut WHvEmulatorStatus)->HResult;
-pub type WHvEmulatorTryMmioEmulation=unsafe extern "system" fn (emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,mmio_context:*const WHvMemoryAccessContext,emulator_status:*mut WHvEmulatorStatus)->HResult;
+whv_binding!(WHV_EMULATOR_CREATE_EMULATOR,WHvEmulatorCreateEmulator,whpx_default_create_emulator,(callbacks:*const WHvEmulatorCallbacks,emulator:*mut WHvEmulatorHandle));
+whv_binding!(WHV_EMULATOR_DESTROY_EMULATOR,WHvEmulatorDestroyEmulator,whpx_default_destroy_emulator,(emulator:WHvEmulatorHandle));
+whv_binding!(WHV_EMULATOR_TRY_IO_EMULATION,WHvEmulatorTryIoEmulation,whpx_default_try_io_emulation,(emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,io_context:*const WHvX64IoPortAccessContext,emulator_status:*mut WHvEmulatorStatus));
+whv_binding!(WHV_EMULATOR_TRY_MMIO_EMULATION,WHvEmulatorTryMmioEmulation,whpx_default_try_mmio_emulation,(emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,mmio_context:*const WHvMemoryAccessContext,emulator_status:*mut WHvEmulatorStatus));
+
+pub(super) fn init_bindings()->bool
+{
+	let dll_base=unsafe{LoadLibraryA(c"WinHvEmulation.dll".as_ptr())};
+	if dll_base.is_null()
+	{
+		// WinHvEmulator.dll does not exist!
+		return false;
+	}
+	unsafe
+	{
+		macro_rules! get_proc_address
+		{
+			($name:expr,$type:expr,$type_name:ty)=>
+			{
+				let p=GetProcAddress(dll_base,$type.as_ptr());
+				if p.is_null()
+				{
+					core::hint::cold_path();
+				}
+				else
+				{
+					$name=transmute::<*const c_void,$type_name>(p);
+				}
+			};
+		}
+		get_proc_address!(WHV_EMULATOR_CREATE_EMULATOR,c"WHvEmulatorCreateEmulator",WHvEmulatorCreateEmulator);
+		get_proc_address!(WHV_EMULATOR_DESTROY_EMULATOR,c"WHvEmulatorDestroyEmulator",WHvEmulatorDestroyEmulator);
+		get_proc_address!(WHV_EMULATOR_TRY_IO_EMULATION,c"WHvEmulatorTryIoEmulation",WHvEmulatorTryIoEmulation);
+		get_proc_address!(WHV_EMULATOR_TRY_MMIO_EMULATION,c"WHvEmulatorTryMmioEmulation",WHvEmulatorTryMmioEmulation);
+	}
+	true
+}
+
+/// ## Safety
+/// This function is a very simple wrapper of WHPX API. Make sure arguments are valid.
+pub unsafe fn create_emulator(callbacks:*const WHvEmulatorCallbacks)->Result<WHvEmulatorHandle,HResult>
+{
+	let mut handle=WHvEmulatorHandle::default();
+	let hr=unsafe{WHV_EMULATOR_CREATE_EMULATOR(callbacks,&raw mut handle)};
+	match hr
+	{
+		HResult::S_OK=>Ok(handle),
+		_=>Err(hr)
+	}
+}
+
+/// ## Safety
+/// This function is a very simple wrapper of WHPX API. Make sure arguments are valid.
+pub unsafe fn destroy_emulator(emulator:WHvEmulatorHandle)->Result<(),HResult>
+{
+	let hr=unsafe{WHV_EMULATOR_DESTROY_EMULATOR(emulator)};
+	match hr
+	{
+		HResult::S_OK=>Ok(()),
+		_=>Err(hr)
+	}
+}
+
+/// ## Safety
+/// This function is a very simple wrapper of WHPX API. Make sure arguments are valid.
+pub unsafe fn try_io_emulation(emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,io_context:*const WHvX64IoPortAccessContext)->Result<WHvEmulatorStatus,HResult>
+{
+	let mut emulator_status=WHvEmulatorStatus::default();
+	let hr=unsafe{WHV_EMULATOR_TRY_IO_EMULATION(emulator,context,vp_context,io_context,&mut emulator_status)};
+	match hr
+	{
+		HResult::S_OK=>Ok(emulator_status),
+		_=>Err(hr)
+	}
+}
+
+/// ## Safety
+/// This function is a very simple wrapper of WHPX API. Make sure arguments are valid.
+pub unsafe fn try_mmio_emulation(emulator:WHvEmulatorHandle,context:*const c_void,vp_context:*const WHvX64VpExitContext,mmio_context:*const WHvMemoryAccessContext)->Result<WHvEmulatorStatus,HResult>
+{
+	let mut emulator_status=WHvEmulatorStatus::default();
+	let hr=unsafe{WHV_EMULATOR_TRY_MMIO_EMULATION(emulator,context,vp_context,mmio_context,&mut emulator_status)};
+	match hr
+	{
+		HResult::S_OK=>Ok(emulator_status),
+		_=>Err(hr)
+	}
+}
