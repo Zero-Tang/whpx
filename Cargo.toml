@@ -2,6 +2,14 @@
 name = "whpx"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+description = "Idiomatic Rust Bindings of Windows Hypervisor Platform"
+homepage = "https://github.com/Zero-Tang/whpx"
+repository = "https://github.com/Zero-Tang/whpx"
+readme = "readme.md"
+keywords = ["WHP","Windows","Hypervisor"]
+categories = ["no-std","no-std::no-alloc","os::windows-apis","os","virtualization"]
+exclude = [".gitignore","license.txt"]
 
 [dependencies]
 bitfield-struct = "0.12.1"
