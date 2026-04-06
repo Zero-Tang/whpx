@@ -1,11 +1,11 @@
 // Windows Hypervisor Platform
 
-use core::{mem::MaybeUninit, ptr::null_mut};
+use core::{ffi::c_void, mem::MaybeUninit, ptr::null_mut};
 
 use bitfield_struct::bitfield;
 use paste::paste;
 
-use crate::ffi::{winhvplatform::get_capability, winhvplatformdefs::*};
+use crate::ffi::{*, winhvplatform::*, winhvplatformdefs::*};
 
 #[bitfield(u64)] struct PresentFields
 {
@@ -153,4 +153,183 @@ impl HypervisorCapabilities
 	define_cap_fn!(processor_xsave_features,WHvProcessorXsaveFeatures);
 	#[cfg(target_arch="x86_64")]
 	define_cap_fn!(interrupt_clock_frequency,u64);
+}
+
+pub struct Partition(WHvPartitionHandle);
+
+impl Partition
+{
+	const PARTITION_SIZE:u32=size_of::<WHVPartitionProperty>() as u32;
+
+	pub fn create()->Result<Self,HResult>
+	{
+		let mut handle:MaybeUninit<WHvPartitionHandle>=MaybeUninit::uninit();
+		unsafe
+		{
+			match create_partition(handle.as_mut_ptr())
+			{
+				Ok(_)=>Ok(Self(handle.assume_init())),
+				Err(e)=>Err(e)
+			}
+		}
+	}
+
+	pub fn set_vcpu_count(&mut self,vcpu_count:u32)->Result<(),HResult>
+	{
+		unsafe
+		{
+			let mut prop:MaybeUninit<WHVPartitionProperty>=MaybeUninit::uninit();
+			prop.assume_init_mut().processor_count=vcpu_count;
+			set_partition_property(self.0,WHvPartitionPropertyCode::PROCESSOR_COUNT,prop.as_ptr(),Self::PARTITION_SIZE)
+		}
+	}
+
+	pub fn setup(&mut self)->Result<(),HResult>
+	{
+		unsafe
+		{
+			setup_partition(self.0)	
+		}
+	}
+
+	/// ## Safety
+	/// The pointer to `source` must be valid.
+	pub unsafe fn map_gpa_range(&mut self,gpa_start:u64,source:*mut c_void,size:usize,flags:WHvMapGpaRangeFlags)->Result<(),HResult>
+	{
+		unsafe
+		{
+			map_gpa_range(self.0,source,gpa_start,size as u64,flags)
+		}
+	}
+
+	pub fn unmap_gpa_range(&mut self,gpa_start:u64,size:usize)->Result<(),HResult>
+	{
+		unsafe
+		{
+			unmap_gpa_range(self.0,gpa_start,size as u64)
+		}
+	}
+
+	pub fn create_vcpu(&mut self,vp_index:u32)->Result<(),HResult>
+	{
+		unsafe
+		{
+			create_virtual_processor(self.0,vp_index,0)
+		}
+	}
+
+	pub fn get_vcpu_registers(&self,vp_index:u32,reg_names:&[WHvRegisterName],reg_values:&mut [WHvRegisterValue])->Result<(),HResult>
+	{
+		assert_eq!(reg_names.len(),reg_values.len(),"There must be same number of register names and values!");
+		unsafe
+		{
+			get_virtual_processor_registers(self.0,vp_index,reg_names.as_ptr(),reg_names.len() as u32,reg_values.as_mut_ptr())
+		}
+	}
+
+	pub fn set_vcpu_registers(&self,vp_index:u32,reg_names:&[WHvRegisterName],reg_values:&[WHvRegisterValue])->Result<(),HResult>
+	{
+		assert_eq!(reg_names.len(),reg_values.len(),"There must be same number of register names and values!");
+		unsafe
+		{
+			set_virtual_processor_registers(self.0,vp_index,reg_names.as_ptr(),reg_names.len() as u32,reg_values.as_ptr())
+		}
+	}
+
+	pub fn run_vcpu(&self,vp_index:u32,exit_context:&mut WHvRunVpExitContext)->Result<(),HResult>
+	{
+		unsafe
+		{
+			run_virtual_processor(self.0,vp_index,exit_context,size_of::<WHvRunVpExitContext>() as u32)
+		}
+	}
+}
+
+impl Drop for Partition
+{
+	fn drop(&mut self)
+	{
+		unsafe
+		{
+			let _=delete_partition(self.0);
+		}
+	}
+}
+
+pub struct MemoryRegion(pub *mut c_void);
+
+impl MemoryRegion
+{
+	pub fn new(region_size:usize)->Result<Self,u32>
+	{
+		let p=unsafe{VirtualAlloc(null_mut(),region_size,MEM_COMMIT,PAGE_READWRITE)};
+		if p.is_null()
+		{
+			Err(unsafe{GetLastError()})
+		}
+		else
+		{
+			Ok(Self(p))
+		}
+	}
+}
+
+impl Drop for MemoryRegion
+{
+	fn drop(&mut self)
+	{
+		unsafe
+		{
+			VirtualFree(self.0,0,MEM_RELEASE);
+		}
+	}
+}
+
+#[cfg(test)] mod tests
+{
+    use crate::{ffi::winhvplatformdefs::*, hvplatform::{MemoryRegion, Partition}, init_bindings};
+
+	#[test] fn halt_exit()
+	{
+		init_bindings();
+		let mut vm=match Partition::create()
+		{
+			Ok(x)=>x,
+			Err(e)=>panic!("WHvCreatePartition failed! HRESULT=0x:{:X}",e.0)
+		};
+		if let Err(e)=vm.set_vcpu_count(1)
+		{
+			panic!("WHvSetPartitionProperty ProcessorCount failed! HRESULT=0x{:X}",e.0);
+		}
+		if let Err(e)=vm.setup()
+		{
+			panic!("WHvSetupPartition failed! HRESULT=0x{:X}",e.0);
+		}
+		// VM-Memory filled with hlt instruction.
+		const VMEM_SIZE:usize=0x1000;
+		let region=match MemoryRegion::new(VMEM_SIZE)
+		{
+			Ok(r)=>
+			{
+				let s=unsafe{core::slice::from_raw_parts_mut(r.0.cast::<u8>(),VMEM_SIZE)};
+				s.fill(0xf4);
+				r
+			}
+			Err(e)=>panic!("VirtualAlloc failed! Error-Code: {e}")
+		};
+		if let Err(e)=unsafe{vm.map_gpa_range(0xFF000,region.0,VMEM_SIZE,WHvMapGpaRangeFlags::READ|WHvMapGpaRangeFlags::WRITE|WHvMapGpaRangeFlags::EXECUTE)}
+		{
+			panic!("WHvMapGpaRange failed! HRESULT=0x{:X}",e.0);
+		}
+		if let Err(e)=vm.create_vcpu(0)
+		{
+			panic!("WHvCreateVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+		}
+		let mut exit_ctxt=WHvRunVpExitContext::default();
+		if let Err(e)=vm.run_vcpu(0,&mut exit_ctxt)
+		{
+			panic!("WHvRunVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+		}
+		assert_eq!(exit_ctxt.exit_reason,WHvRunVpExitReason::X64_HALT);
+	}
 }

@@ -20,7 +20,14 @@ unsafe extern "system"
 {
 	fn LoadLibraryA(image_name:*const i8)->*mut c_void;
 	fn GetProcAddress(image_base:*mut c_void,procedure_name:*const i8)->*const c_void;
+	pub(super) fn GetLastError()->u32;
+	pub(super) fn VirtualAlloc(address:*mut c_void,size:usize,allocation_type:u32,protect:u32)->*mut c_void;
+	pub(super) fn VirtualFree(address:*mut c_void,size:usize,free_type:u32)->bool;
 }
+
+pub(super) const MEM_COMMIT:u32=0x1000;
+pub(super) const MEM_RELEASE:u32=0x8000;
+pub(super) const PAGE_READWRITE:u32=0x4;
 
 // Binding helpers
 macro_rules! whv_binding
