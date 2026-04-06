@@ -315,10 +315,10 @@ impl WHvRegisterName
 #[derive(Default, Debug, Clone, Copy)]
 #[repr(C)] pub struct WHvX64SegmentRegister
 {
+	pub base:u64,
+	pub limit:u32,
 	pub selector:u16,
 	pub attrib:WHvX64SegmentRegisterAttributes,
-	pub limit:u32,
-	pub base:u64
 }
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -1391,7 +1391,7 @@ impl WHvX64LocalApicEmulationMode
 	pub local_apic_emulation_mode:WHvX64LocalApicEmulationMode,
 }
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(PartialEq, PartialOrd, Default, Debug, Clone, Copy)]
 #[repr(C)] pub struct WHvRunVpExitReason(pub u32);
 
 impl WHvRunVpExitReason
