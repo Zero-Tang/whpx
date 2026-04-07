@@ -4,7 +4,7 @@ use core::{ffi::c_void, mem::transmute};
 
 use bitfield_struct::bitfield;
 
-use super::{GetProcAddress, HResult, LoadLibraryA, whv_binding, winhvplatformdefs::{WHvMemoryAccessContext, WHvRegisterName, WHvRegisterValue, WHvTranslateGvaResultCode, WHvX64IoPortAccessContext, WHvX64VpExitContext}};
+use super::{GetProcAddress, HResult, LoadLibraryA, whv_binding, winhvplatformdefs::*};
 
 #[bitfield(u32)] pub struct WHvEmulatorStatus
 {
@@ -36,6 +36,7 @@ use super::{GetProcAddress, HResult, LoadLibraryA, whv_binding, winhvplatformdef
 	pub direction:bool,
 	pub port:u16,
 	pub access_size:u16,
+	pad:u16,
 	pub data:[u8;4]
 }
 
@@ -43,7 +44,7 @@ pub type WHvEmulatorIoPortCallback=unsafe extern "system" fn (context:*const c_v
 pub type WHvEmulatorMemoryCallback=unsafe extern "system" fn (context:*const c_void,memory_access:*mut WHvEmulatorMemoryAccessInfo)->HResult;
 pub type WHvEmulatorGetVirtualRegisterCallback=unsafe extern "system" fn (context:*const c_void,register_name:*const WHvRegisterName,register_count:u32,register_values:*mut WHvRegisterValue)->HResult;
 pub type WHvEmulatorSetVirtualRegisterCallback=unsafe extern "system" fn (context:*const c_void,register_name:*const WHvRegisterName,register_count:u32,register_values:*const WHvRegisterValue)->HResult;
-pub type WHvEmulatorTranslateGvaPageCallback=unsafe extern "system" fn (context:*const c_void,gva:u64,translate_flags:u32,result_code:*mut WHvTranslateGvaResultCode,gpa:*mut u64)->HResult;
+pub type WHvEmulatorTranslateGvaPageCallback=unsafe extern "system" fn (context:*const c_void,gva:u64,translate_flags:WHvTranslateGvaFlags,result_code:*mut WHvTranslateGvaResultCode,gpa:*mut u64)->HResult;
 
 #[derive(Default, Debug, Clone)]
 #[repr(C)] pub struct WHvEmulatorCallbacks

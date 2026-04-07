@@ -1107,7 +1107,7 @@ derive_flags!(WHvTranslateGvaFlags);
 	pub input_vtl:u8
 }
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[repr(C)] pub struct WHvTranslateGvaResultCode(u32);
 
 impl WHvTranslateGvaResultCode
@@ -1125,7 +1125,7 @@ impl WHvTranslateGvaResultCode
 	pub const INTERCEPT:Self=Self(8);
 }
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[repr(C)] pub struct WHvTranslateGvaResult
 {
 	pub result_code:WHvTranslateGvaResultCode,

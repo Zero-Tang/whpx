@@ -155,7 +155,7 @@ impl HypervisorCapabilities
 	define_cap_fn!(interrupt_clock_frequency,u64);
 }
 
-pub struct Partition(WHvPartitionHandle);
+pub struct Partition(pub(crate) WHvPartitionHandle);
 
 impl Partition
 {
@@ -236,6 +236,27 @@ impl Partition
 		}
 	}
 
+	pub fn translate_gva(&self,vp_index:u32,gva:u64,flags:WHvTranslateGvaFlags)->Result<u64,Result<WHvTranslateGvaResult,HResult>>
+	{
+		unsafe
+		{
+			let mut gpa:MaybeUninit<u64>=MaybeUninit::uninit();
+			let mut result:MaybeUninit<WHvTranslateGvaResult>=MaybeUninit::uninit();
+			match translate_gva(self.0,vp_index,gva,flags,result.as_mut_ptr(),gpa.as_mut_ptr())
+			{
+				Ok(_)=>if result.assume_init_ref().result_code==WHvTranslateGvaResultCode::SUCCESS
+				{
+					Ok(gpa.assume_init())
+				}
+				else
+				{
+					Err(Ok(result.assume_init()))
+				}
+				Err(e)=>Err(Err(e))
+			}
+		}
+	}
+
 	pub fn run_vcpu(&self,vp_index:u32,exit_context:&mut WHvRunVpExitContext)->Result<(),HResult>
 	{
 		unsafe
@@ -287,7 +308,7 @@ impl Drop for MemoryRegion
 
 #[cfg(test)] mod tests
 {
-    use crate::{ffi::winhvplatformdefs::*, hvplatform::{MemoryRegion, Partition}, init_bindings};
+    use crate::{ffi::{HResult, winhvplatformdefs::*}, hvemulator::Emulator, hvplatform::{MemoryRegion, Partition}, init_bindings};
 
 	#[test] fn halt_exit()
 	{
@@ -331,5 +352,73 @@ impl Drop for MemoryRegion
 			panic!("WHvRunVirtualProcessor failed! HRESULT=0x{:X}",e.0);
 		}
 		assert_eq!(exit_ctxt.exit_reason,WHvRunVpExitReason::X64_HALT);
+	}
+
+	#[test] fn io_exit()
+	{
+		init_bindings();
+		let mut vm=match Partition::create()
+		{
+			Ok(x)=>x,
+			Err(e)=>panic!("WHvCreatePartition failed! HRESULT=0x:{:X}",e.0)
+		};
+		fn pout(port:u16,buffer:&[u8])->HResult
+		{
+			assert_eq!(port,0xE9);
+			assert_eq!(buffer,&[0xA5]);
+			HResult::S_OK
+		}
+		let emu=match Emulator::new(None,Some(pout),None,None)
+		{
+			Ok(x)=>x,
+			Err(e)=>panic!("WHvEmulatorCreateEmulator failed! HRESULT=0x{:X}",e.0)
+		};
+		if let Err(e)=vm.set_vcpu_count(1)
+		{
+			panic!("WHvSetPartitionProperty ProcessorCount failed! HRESULT=0x{:X}",e.0);
+		}
+		if let Err(e)=vm.setup()
+		{
+			panic!("WHvSetupPartition failed! HRESULT=0x{:X}",e.0);
+		}
+		// VM-Memory filled with hlt instruction.
+		const VMEM_SIZE:usize=0x1000;
+		let region=match MemoryRegion::new(VMEM_SIZE)
+		{
+			Ok(r)=>
+			{
+				let s=unsafe{core::slice::from_raw_parts_mut(r.0.cast::<u8>(),VMEM_SIZE)};
+				// out 0xE9,al
+				s[0xFF0]=0xE6;
+				s[0xFF1]=0xE9;
+				r
+			}
+			Err(e)=>panic!("VirtualAlloc failed! Error-Code: {e}")
+		};
+		if let Err(e)=unsafe{vm.map_gpa_range(0xFF000,region.0,VMEM_SIZE,WHvMapGpaRangeFlags::READ|WHvMapGpaRangeFlags::WRITE|WHvMapGpaRangeFlags::EXECUTE)}
+		{
+			panic!("WHvMapGpaRange failed! HRESULT=0x{:X}",e.0);
+		}
+		if let Err(e)=vm.create_vcpu(0)
+		{
+			panic!("WHvCreateVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+		}
+		let names=[WHvRegisterName::X64_RAX];
+		let values=[WHvRegisterValue{reg64:0xA5}];
+		if let Err(e)=vm.set_vcpu_registers(0,&names,&values)
+		{
+			panic!("WHvSetVirtualProcessorRegisters failed! HRESULT=0x{:X}",e.0);
+		}
+		let mut exit_ctxt=WHvRunVpExitContext::default();
+		if let Err(e)=vm.run_vcpu(0,&mut exit_ctxt)
+		{
+			panic!("WHvRunVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+		}
+		assert_eq!(exit_ctxt.exit_reason,WHvRunVpExitReason::X64_IO_PORT_ACCESS);
+		match emu.try_io_emulation(&vm,0,&exit_ctxt)
+		{
+			Ok(st)=>assert_eq!(st.into_bits(),1),
+			Err(e)=>panic!("WHvEmulatorTryIoEmulation failed! HRESULT=0x{:X}",e.0)
+		}
 	}
 }

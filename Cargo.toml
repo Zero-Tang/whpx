@@ -9,7 +9,7 @@ repository = "https://github.com/Zero-Tang/whpx"
 readme = "readme.md"
 keywords = ["WHP","Windows","Hypervisor"]
 categories = ["no-std","no-std::no-alloc","os::windows-apis","os","virtualization"]
-exclude = [".gitignore","license.txt"]
+exclude = [".gitignore","license.txt",".cargo/*"]
 
 [dependencies]
 bitfield-struct = "0.12.1"
