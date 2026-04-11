@@ -8,6 +8,17 @@ Note that the [thunk-rs](https://crates.io/crates/thunk-rs) crate is not publish
 
 Currently, this crate only supports virtualizing x64 guests.
 
+This crate incurs the following static imports. All of them are compatible with Windows XP:
+| API Name | DLL | Usage Purpose |
+|---|---|---|
+| `LoadLibraryA` | `kernel32.dll` | Loads `WinHvPlatform.dll` and `WinHvEmulation.dll` into the program. |
+| `GetProcAddress` | `kernel32.dll` | Gets function pointers of all WHPX APIs. |
+| `GetLastError` | `kernel32.dll` | Gets the error code of last failed API call. |
+| `FormatMessageW` | `kernel32.dll` | Implements the `Display` trait of `HResult` type. |
+| `LocalFree` | `kernel32.dll` | Frees the buffer allocated by `FormatMessageW` API. |
+| `VirtualAlloc` | `kernel32.dll` | Allocates pages that can be used for guest memories. |
+| `VirtualFree` | `kernel32.dll` | Frees pages that can be used for guest memories. |
+
 ## Example
 This crate provides a simple example called `ioemu`. To run it:
 ```

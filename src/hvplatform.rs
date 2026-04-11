@@ -281,7 +281,7 @@ pub struct MemoryRegion(pub *mut c_void);
 
 impl MemoryRegion
 {
-	pub fn new(region_size:usize)->Result<Self,u32>
+	pub fn new(region_size:usize)->Result<Self,Win32Error>
 	{
 		let p=unsafe{VirtualAlloc(null_mut(),region_size,MEM_COMMIT,PAGE_READWRITE)};
 		if p.is_null()
@@ -316,15 +316,15 @@ impl Drop for MemoryRegion
 		let mut vm=match Partition::create()
 		{
 			Ok(x)=>x,
-			Err(e)=>panic!("WHvCreatePartition failed! HRESULT=0x:{:X}",e.0)
+			Err(e)=>panic!("WHvCreatePartition failed! Reason: {e}")
 		};
 		if let Err(e)=vm.set_vcpu_count(1)
 		{
-			panic!("WHvSetPartitionProperty ProcessorCount failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvSetPartitionProperty ProcessorCount failed! Reason: {e}");
 		}
 		if let Err(e)=vm.setup()
 		{
-			panic!("WHvSetupPartition failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvSetupPartition failed! Reason: {e}");
 		}
 		// VM-Memory filled with hlt instruction.
 		const VMEM_SIZE:usize=0x1000;
@@ -336,20 +336,20 @@ impl Drop for MemoryRegion
 				s.fill(0xf4);
 				r
 			}
-			Err(e)=>panic!("VirtualAlloc failed! Error-Code: {e}")
+			Err(e)=>panic!("VirtualAlloc failed! Reason: {e}")
 		};
 		if let Err(e)=unsafe{vm.map_gpa_range(0xFF000,region.0,VMEM_SIZE,WHvMapGpaRangeFlags::READ|WHvMapGpaRangeFlags::WRITE|WHvMapGpaRangeFlags::EXECUTE)}
 		{
-			panic!("WHvMapGpaRange failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvMapGpaRange failed! Reason: {e}");
 		}
 		if let Err(e)=vm.create_vcpu(0)
 		{
-			panic!("WHvCreateVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvCreateVirtualProcessor failed! Reason: {e}");
 		}
 		let mut exit_ctxt=WHvRunVpExitContext::default();
 		if let Err(e)=vm.run_vcpu(0,&mut exit_ctxt)
 		{
-			panic!("WHvRunVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvRunVirtualProcessor failed! Reason: {e}");
 		}
 		assert_eq!(exit_ctxt.exit_reason,WHvRunVpExitReason::X64_HALT);
 	}
@@ -360,7 +360,7 @@ impl Drop for MemoryRegion
 		let mut vm=match Partition::create()
 		{
 			Ok(x)=>x,
-			Err(e)=>panic!("WHvCreatePartition failed! HRESULT=0x:{:X}",e.0)
+			Err(e)=>panic!("WHvCreatePartition failed! Reason: {e}")
 		};
 		fn pout(port:u16,buffer:&[u8])->HResult
 		{
@@ -371,15 +371,15 @@ impl Drop for MemoryRegion
 		let emu=match Emulator::new(None,Some(pout),None,None)
 		{
 			Ok(x)=>x,
-			Err(e)=>panic!("WHvEmulatorCreateEmulator failed! HRESULT=0x{:X}",e.0)
+			Err(e)=>panic!("WHvEmulatorCreateEmulator failed! Reason: {e}")
 		};
 		if let Err(e)=vm.set_vcpu_count(1)
 		{
-			panic!("WHvSetPartitionProperty ProcessorCount failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvSetPartitionProperty ProcessorCount failed! Reason: {e}");
 		}
 		if let Err(e)=vm.setup()
 		{
-			panic!("WHvSetupPartition failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvSetupPartition failed! Reason: {e}");
 		}
 		// VM-Memory filled with hlt instruction.
 		const VMEM_SIZE:usize=0x1000;
@@ -393,32 +393,32 @@ impl Drop for MemoryRegion
 				s[0xFF1]=0xE9;
 				r
 			}
-			Err(e)=>panic!("VirtualAlloc failed! Error-Code: {e}")
+			Err(e)=>panic!("VirtualAlloc failed! Reason: {e}")
 		};
 		if let Err(e)=unsafe{vm.map_gpa_range(0xFF000,region.0,VMEM_SIZE,WHvMapGpaRangeFlags::READ|WHvMapGpaRangeFlags::WRITE|WHvMapGpaRangeFlags::EXECUTE)}
 		{
-			panic!("WHvMapGpaRange failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvMapGpaRange failed! Reason: {e}");
 		}
 		if let Err(e)=vm.create_vcpu(0)
 		{
-			panic!("WHvCreateVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvCreateVirtualProcessor failed! Reason: {e}");
 		}
 		let names=[WHvRegisterName::X64_RAX];
 		let values=[WHvRegisterValue{reg64:0xA5}];
 		if let Err(e)=vm.set_vcpu_registers(0,&names,&values)
 		{
-			panic!("WHvSetVirtualProcessorRegisters failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvSetVirtualProcessorRegisters failed! Reason: {e}");
 		}
 		let mut exit_ctxt=WHvRunVpExitContext::default();
 		if let Err(e)=vm.run_vcpu(0,&mut exit_ctxt)
 		{
-			panic!("WHvRunVirtualProcessor failed! HRESULT=0x{:X}",e.0);
+			panic!("WHvRunVirtualProcessor failed! Reason: {e}");
 		}
 		assert_eq!(exit_ctxt.exit_reason,WHvRunVpExitReason::X64_IO_PORT_ACCESS);
 		match emu.try_io_emulation(&vm,0,&exit_ctxt)
 		{
 			Ok(st)=>assert_eq!(st.into_bits(),1),
-			Err(e)=>panic!("WHvEmulatorTryIoEmulation failed! HRESULT=0x{:X}",e.0)
+			Err(e)=>panic!("WHvEmulatorTryIoEmulation failed! Reason: {e}")
 		}
 	}
 }
