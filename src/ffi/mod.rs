@@ -95,6 +95,9 @@ impl fmt::Display for Win32Error
 	}
 }
 
+// The `raw-dylib` link kind makes these imports resolvable without import libraries, so that
+// freestanding binaries built with `/NODEFAULTLIB` can use this crate.
+#[cfg_attr(all(windows,target_env="msvc"),link(name="kernel32",kind="raw-dylib"))]
 unsafe extern "system"
 {
 	fn LoadLibraryA(image_name:*const i8)->*mut c_void;
