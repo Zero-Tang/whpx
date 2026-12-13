@@ -58,7 +58,7 @@ unsafe extern "system" fn port_io_callback(context:*const c_void,io_access:*mut 
 	{
 		match ctxt.emulator.port_output_fn
 		{
-			Some(f)=>f(access.port,access.buffer()),
+			Some(f)=>f(ctxt.emulator.context,access.port,access.buffer()),
 			None=>HResult::E_FAIL
 		}
 	}
@@ -66,7 +66,7 @@ unsafe extern "system" fn port_io_callback(context:*const c_void,io_access:*mut 
 	{
 		match ctxt.emulator.port_input_fn
 		{
-			Some(f)=>f(access.port,access.buffer_mut()),
+			Some(f)=>f(ctxt.emulator.context,access.port,access.buffer_mut()),
 			None=>HResult::E_FAIL
 		}
 	}
@@ -80,7 +80,7 @@ unsafe extern "system" fn memory_callback(context:*const c_void,memory_access:*m
 	{
 		match ctxt.emulator.memory_write_fn
 		{
-			Some(f)=>f(access.gpa,access.buffer()),
+			Some(f)=>f(ctxt.emulator.context,access.gpa,access.buffer()),
 			None=>HResult::E_FAIL
 		}
 	}
@@ -88,7 +88,7 @@ unsafe extern "system" fn memory_callback(context:*const c_void,memory_access:*m
 	{
 		match ctxt.emulator.memory_read_fn
 		{
-			Some(f)=>f(access.gpa,access.buffer_mut()),
+			Some(f)=>f(ctxt.emulator.context,access.gpa,access.buffer_mut()),
 			None=>HResult::E_FAIL
 		}
 	}
@@ -150,20 +150,37 @@ static EMULATOR_CALLBACKS:WHvEmulatorCallbacks=WHvEmulatorCallbacks
 pub struct Emulator
 {
 	handle:WHvEmulatorHandle,
+	context:*mut c_void,
 	port_input_fn:Option<PortInputFn>,
 	port_output_fn:Option<PortOutputFn>,
 	memory_read_fn:Option<MemoryReadFn>,
 	memory_write_fn:Option<MemoryWriteFn>
 }
 
-pub type PortInputFn=fn(port:u16,buffer:&mut [u8])->HResult;
-pub type PortOutputFn=fn(port:u16,buffer:&[u8])->HResult;
-pub type MemoryReadFn=fn(gpa:u64,buffer:&mut [u8])->HResult;
-pub type MemoryWriteFn=fn(gpa:u64,buffer:&[u8])->HResult;
+/// # Safety
+/// The emulator `context` pointer is passed to the callback functions on every invocation.
+/// It must remain valid for the entire lifetime of the `Emulator`.
+pub type PortInputFn=fn(context:*mut c_void,port:u16,buffer:&mut [u8])->HResult;
+/// # Safety
+/// The emulator `context` pointer is passed to the callback functions on every invocation.
+/// It must remain valid for the entire lifetime of the `Emulator`.
+pub type PortOutputFn=fn(context:*mut c_void,port:u16,buffer:&[u8])->HResult;
+/// # Safety
+/// The emulator `context` pointer is passed to the callback functions on every invocation.
+/// It must remain valid for the entire lifetime of the `Emulator`.
+pub type MemoryReadFn=fn(context:*mut c_void,gpa:u64,buffer:&mut [u8])->HResult;
+/// # Safety
+/// The emulator `context` pointer is passed to the callback functions on every invocation.
+/// It must remain valid for the entire lifetime of the `Emulator`.
+pub type MemoryWriteFn=fn(context:*mut c_void,gpa:u64,buffer:&[u8])->HResult;
 
 impl Emulator
 {
-	pub fn new(port_input_fn:Option<PortInputFn>,port_output_fn:Option<PortOutputFn>,memory_read_fn:Option<MemoryReadFn>,memory_write_fn:Option<MemoryWriteFn>)->Result<Self,HResult>
+	/// # Safety
+	/// `context` is passed to `port_input_fn`, `port_output_fn`, `memory_read_fn` and
+	/// `memory_write_fn` on every invocation. It must remain valid for the entire lifetime
+	/// of the returned `Emulator`.
+	pub fn new(context:*mut c_void,port_input_fn:Option<PortInputFn>,port_output_fn:Option<PortOutputFn>,memory_read_fn:Option<MemoryReadFn>,memory_write_fn:Option<MemoryWriteFn>)->Result<Self,HResult>
 	{
 		unsafe
 		{
@@ -174,6 +191,7 @@ impl Emulator
 					Self
 					{
 						handle,
+						context,
 						port_input_fn,
 						port_output_fn,
 						memory_read_fn,

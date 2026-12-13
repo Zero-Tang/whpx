@@ -1,11 +1,11 @@
-use std::{ffi::c_void, ptr::null_mut, slice, sync::{Mutex, atomic::{AtomicPtr, Ordering}}};
+﻿use std::{ffi::c_void, ptr::null_mut, slice, sync::{Mutex, atomic::{AtomicPtr, Ordering}}};
 
 use whpx::{ffi::{HResult, winhvplatformdefs::{WHvMapGpaRangeFlags, WHvRunVpExitContext, WHvRunVpExitReason}}, hvemulator::Emulator, hvplatform::{HypervisorCapabilities, MemoryRegion, Partition}, init_bindings};
 
 static PORT_BUFFER:Mutex<Vec<u8>>=Mutex::new(Vec::new());
 static VIRTUAL_MEMORY:AtomicPtr<c_void>=AtomicPtr::new(null_mut());
 
-fn inp_callback(port:u16,data:&mut [u8])->HResult
+fn inp_callback(_context:*mut c_void,port:u16,data:&mut [u8])->HResult
 {
 	if port==0xe9 && data.len()==1
 	{
@@ -18,7 +18,7 @@ fn inp_callback(port:u16,data:&mut [u8])->HResult
 	}
 }
 
-fn outp_callback(port:u16,data:&[u8])->HResult
+fn outp_callback(_context:*mut c_void,port:u16,data:&[u8])->HResult
 {
 	if port==0xe9 && data.len()==1
 	{
@@ -33,7 +33,7 @@ fn outp_callback(port:u16,data:&[u8])->HResult
 	}
 }
 
-fn writemem_callback(gpa:u64,data:&[u8])->HResult
+fn writemem_callback(_context:*mut c_void,gpa:u64,data:&[u8])->HResult
 {
 	if gpa>=0xFF000 && (gpa+data.len() as u64)<0x100000
 	{
@@ -55,7 +55,7 @@ fn writemem_callback(gpa:u64,data:&[u8])->HResult
 	}
 }
 
-fn readmem_callback(gpa:u64,data:&mut [u8])->HResult
+fn readmem_callback(_context:*mut c_void,gpa:u64,data:&mut [u8])->HResult
 {
 	if gpa>=0xFF000 && (gpa+data.len() as u64)<0x100000
 	{
@@ -117,7 +117,7 @@ fn main()
 		s[0xf00..0xf0e].copy_from_slice("Hello, World!\n".as_bytes());
 	}
 	// Initialize the emulator. It will aid us emulating I/O operations.
-	let emu=Emulator::new(Some(inp_callback),Some(outp_callback),Some(readmem_callback),Some(writemem_callback)).expect("Failed to create emulator!");
+	let emu=Emulator::new(null_mut(),Some(inp_callback),Some(outp_callback),Some(readmem_callback),Some(writemem_callback)).expect("Failed to create emulator!");
 	let mut exit_ctxt=WHvRunVpExitContext::default();
 	// The vCPU Run-loop.
 	loop

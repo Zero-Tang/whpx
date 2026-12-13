@@ -362,13 +362,13 @@ impl Drop for MemoryRegion
 			Ok(x)=>x,
 			Err(e)=>panic!("WHvCreatePartition failed! Reason: {e}")
 		};
-		fn pout(port:u16,buffer:&[u8])->HResult
+		fn pout(_context:*mut core::ffi::c_void,port:u16,buffer:&[u8])->HResult
 		{
 			assert_eq!(port,0xE9);
 			assert_eq!(buffer,&[0xA5]);
 			HResult::S_OK
 		}
-		let emu=match Emulator::new(None,Some(pout),None,None)
+		let emu=match Emulator::new(core::ptr::null_mut(),None,Some(pout),None,None)
 		{
 			Ok(x)=>x,
 			Err(e)=>panic!("WHvEmulatorCreateEmulator failed! Reason: {e}")
