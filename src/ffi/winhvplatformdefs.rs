@@ -1420,7 +1420,7 @@ impl WHvRunVpExitReason
 	pub const X64_APIC_WRITE_TRAP:Self=Self(0x00001007);
 
 	// Exits caused by the host.
-	pub const CANCELLED:Self=Self(0x00002000);
+	pub const CANCELLED:Self=Self(0x00002001);
 }
 
 #[bitfield(u32)] pub struct WHvX64VpExecutionState
