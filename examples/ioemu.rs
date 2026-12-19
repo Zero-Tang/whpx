@@ -91,7 +91,7 @@ fn main()
 	// These codes do some outputs and eventually halts.
 	let code=
 	[
-		0xb0,'\n' as u8,	// mov al,'\n'
+		0xb0,b'\n',	// mov al,'\n'
 		0xe6,0xe9,			// out 0xe9,al
 		0xba,0xe9,0x00,		// mov dx,0xe9
 		0xb8,0x00,0xf0,		// mov ax,0xf000
@@ -129,7 +129,7 @@ fn main()
 			WHvRunVpExitReason::MEMORY_ACCESS=>
 			{
 				let mem_info=unsafe{&exit_ctxt.exit_context.memory_access};
-				println!("Memory-access exit! MemInfo: {mem_info:X?}, VpInfo: {:X?}",&exit_ctxt.vp_context);
+				println!("Memory-access exit! MemInfo: {mem_info:X?}, VpInfo: {:X?}",exit_ctxt.vp_context);
 				let st=emu.try_mmio_emulation(&vm,0,&exit_ctxt).expect("Failed to emulate MMIO access!");
 				assert!(st.emulation_successful(),"MMIO Emulation failed! Status=0x{st:?}");
 			}

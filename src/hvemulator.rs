@@ -184,22 +184,19 @@ impl Emulator
 	{
 		unsafe
 		{
-			match create_emulator(&raw const EMULATOR_CALLBACKS)
-			{
-				Ok(handle)=>Ok
-				(
-					Self
-					{
-						handle,
-						context,
-						port_input_fn,
-						port_output_fn,
-						memory_read_fn,
-						memory_write_fn
-					}
-				),
-				Err(e)=>return Err(e)
-			}
+			let handle=create_emulator(&raw const EMULATOR_CALLBACKS)?;
+			Ok
+			(
+				Self
+				{
+					handle,
+					context,
+					port_input_fn,
+					port_output_fn,
+					memory_read_fn,
+					memory_write_fn
+				}
+			)
 		}
 	}
 
