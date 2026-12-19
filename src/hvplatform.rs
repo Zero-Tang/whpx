@@ -3,7 +3,7 @@
 use core::{ffi::c_void, mem::MaybeUninit, ptr::null_mut};
 
 use bitfield_struct::bitfield;
-use paste::paste;
+use pastey::paste;
 
 use crate::ffi::{*, winhvplatform::*, winhvplatformdefs::*};
 
